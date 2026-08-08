@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Focus Ring — Pomodoro, Music & Meditation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #1B1F2B;
+    --surface: #232A3B;
+    --surface-2: #2C3448;
+    --line: #38415A;
+    --text: #F3EFE6;
+    --text-muted: #93A0B8;
+    --focus: #E8A153;
+    --focus-dim: #4A3A28;
+    --break: #7FA894;
+    --break-dim: #26372F;
+    --long: #6C9BB0;
+    --danger: #C97B6B;
+    --ring-bg: #2C3448;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
+    display:flex;
+    justify-content:center;
+    padding: 32px 16px 64px;
+  }
+  .app{ width:100%; max-width: 460px; }
+
+  .brand{
+    display:flex; align-items:baseline; justify-content:space-between;
+    margin-bottom: 22px;
+  }
+  .brand h1{
+    font-family:'Fraunces', serif;
+    font-weight:600;
+    font-size: 26px;
+    letter-spacing: -0.01em;
+  }
+  .brand .dot{ color: var(--mode-color, var(--focus)); }
+  .brand .session-count{
+    font-family:'IBM Plex Mono', monospace;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  nav.tabs{
+    display:flex; gap:4px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 4px;
+    margin-bottom: 24px;
+  }
+  nav.tabs button{
+    flex:1;
+    padding: 10px 8px;
+    background: transparent;
+    border: none;
+    border-radius: 10px;
+    color: var(--text-muted);
+    font-family:'Inter', sans-serif;
+    font-weight: 500;
+    font-size: 13.5px;
+    cursor: pointer;
+    transition: background .18s ease, color .18s ease;
+  }
+  nav.tabs button.active{
+    background: var(--surface-2);
+    color: var(--text);
+  }
+  nav.tabs button:focus-visible{ outline: 2px solid var(--focus); outline-offset: 2px; }
+
+  section{ display:none; }
+  section.active{ display:block; }
+
+  /* ---------- TIMER ---------- */
+  .mode-row{
+    display:flex; gap:8px; justify-content:center; margin-bottom: 28px;
+  }
+  .mode-pill{
+    font-family:'IBM Plex Mono', monospace;
+    font-size: 11.5px;
+    letter-spacing: .04em;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    color: var(--text-muted);
+    background: var(--surface);
+    cursor: pointer;
+  }
+  .mode-pill.current{
+    color: var(--bg);
+    border-color: transparent;
+  }
+  .mode-pill[data-mode="focus"].current{ background: var(--focus); }
+  .mode-pill[data-mode="short"].current{ background: var(--break); }
+  .mode-pill[data-mode="long"].current{ background: var(--long); }
+
+  .ring-wrap{
+    position: relative;
+    width: 280px; height: 280px;
+    margin: 0 auto 26px;
+    display:flex; align-items:center; justify-content:center;
+  }
+  svg.ring{ transform: rotate(-90deg); }
+  svg.ring circle.bg{ fill:none; stroke: var(--ring-bg); stroke-width: 10; }
+  svg.ring circle.progress{
+    fill:none; stroke: var(--mode-color, var(--focus)); stroke-width: 10;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 1s linear, stroke .3s ease;
+  }
+  .ring-center{
+    position:absolute; inset:0;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center;
+  }
+  .ring-time{
+    font-family:'IBM Plex Mono', monospace;
+    font-size: 52px; font-weight: 500;
+    letter-spacing: -0.02em;
+  }
+  .ring-label{
+    font-family:'Inter', sans-serif;
+    font-size: 12.5px; color: var(--text-muted);
+    text-transform: uppercase; letter-spacing: .08em;
+    margin-top: 6px;
+  }
+  .now-playing{
+    font-size: 11px; color: var(--text-muted); margin-top: 10px;
+    font-family:'IBM Plex Mono', monospace; max-width: 200px;
+    white-space: nowrap; overflow:hidden; text-overflow: ellipsis;
+  }
+
+  .controls{ display:flex; gap:10px; justify-content:center; margin-bottom: 24px; }
+  .btn{
+    font-family:'Inter', sans-serif; font-weight: 600; font-size: 14px;
+    border-radius: 12px; border: 1px solid var(--line);
+    padding: 12px 22px; cursor:pointer;
+    background: var(--surface); color: var(--text);
+    transition: transform .12s ease, background .12s ease;
+  }
+  .btn:active{ transform: scale(0.97); }
+  .btn.primary{
+    background: var(--mode-color, var(--focus)); color: var(--bg); border-color: transparent;
+  }
+  .btn.ghost{ background: transparent; }
+  .btn:focus-visible{ outline: 2px solid var(--focus); outline-offset: 2px; }
+
+  .durations{
+    display:flex; gap:10px; justify-content:center; flex-wrap:wrap;
+  }
+  .dur-field{
+    display:flex; flex-direction:column; align-items:center; gap:4px;
+    background: var(--surface); border:1px solid var(--line); border-radius: 12px;
+    padding: 8px 12px; width: 92px;
+  }
+  .dur-field label{ font-size: 10.5px; color: var(--text-muted); text-transform:uppercase; letter-spacing:.06em; }
+  .dur-field input{
+    width: 100%; background: transparent; border: none; color: var(--text);
+    font-family:'IBM Plex Mono', monospace; font-size: 16px; text-align:center;
+  }
+  .dur-field input:focus{ outline:none; }
+
+  /* ---------- MEDITATION OVERLAY ---------- */
+  .meditate-overlay{
+    position: fixed; inset:0;
+    background: rgba(19,23,32,0.96);
+    display:none;
+    align-items:center; justify-content:center;
+    flex-direction:column;
+    z-index: 50;
+    text-align:center;
+    padding: 24px;
+  }
+  .meditate-overlay.show{ display:flex; }
+  .breath-ring{
+    width: 160px; height:160px; border-radius:50%;
+    background: radial-gradient(circle at 50% 40%, rgba(127,168,148,.55), rgba(127,168,148,.12) 70%);
+    border: 1.5px solid var(--break);
+    margin-bottom: 28px;
+    animation: breathe 8s ease-in-out infinite;
+  }
+  @keyframes breathe{
+    0%{ transform: scale(0.7); }
+    50%{ transform: scale(1.15); }
+    100%{ transform: scale(0.7); }
+  }
+  .breath-phrase{
+    font-family:'Fraunces', serif; font-weight:500; font-size: 22px;
+    color: var(--text); margin-bottom: 10px;
+  }
+  .breath-sub{
+    font-size: 13px; color: var(--text-muted); margin-bottom: 30px; max-width: 280px;
+  }
+
+  /* ---------- MUSIC ---------- */
+  h2.section-title{
+    font-family:'Fraunces', serif; font-weight: 600; font-size: 19px; margin-bottom: 4px;
+  }
+  p.section-sub{ font-size: 12.5px; color: var(--text-muted); margin-bottom: 18px; }
+
+  .upload-zone{
+    border: 1.5px dashed var(--line);
+    border-radius: 14px;
+    padding: 22px 16px;
+    text-align:center;
+    color: var(--text-muted);
+    font-size: 13px;
+    margin-bottom: 18px;
+    cursor: pointer;
+    transition: border-color .15s ease, color .15s ease;
+  }
+  .upload-zone:hover, .upload-zone.drag{ border-color: var(--focus); color: var(--text); }
+  .upload-zone input{ display:none; }
+  .upload-zone strong{ color: var(--text); display:block; margin-bottom:4px; font-size:14px; }
+
+  ul.track-list{ list-style:none; display:flex; flex-direction:column; gap:8px; margin-bottom: 20px; }
+  .track{
+    display:flex; align-items:center; gap:10px;
+    background: var(--surface); border:1px solid var(--line); border-radius: 12px;
+    padding: 10px 12px;
+  }
+  .track.active{ border-color: var(--focus); }
+  .track-play{
+    width: 32px; height:32px; border-radius:50%; border:none;
+    background: var(--surface-2); color: var(--text); cursor:pointer;
+    display:flex; align-items:center; justify-content:center; flex-shrink:0;
+    font-size: 13px;
+  }
+  .track.active .track-play{ background: var(--focus); color: var(--bg); }
+  .track-name{ flex:1; font-size: 13.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .track-remove{ background:none; border:none; color: var(--text-muted); cursor:pointer; font-size:16px; padding: 2px 6px; }
+  .track-remove:hover{ color: var(--danger); }
+  .empty-state{ font-size: 13px; color: var(--text-muted); text-align:center; padding: 18px 0; }
+
+  .player-bar{
+    display:flex; align-items:center; gap:10px;
+    background: var(--surface); border:1px solid var(--line); border-radius: 12px;
+    padding: 10px 14px; margin-bottom: 6px;
+  }
+  .player-bar button{
+    background:none; border:none; color: var(--text); cursor:pointer; font-size:15px;
+  }
+  .loop-toggle{
+    margin-left:auto; font-size: 11px; color: var(--text-muted); display:flex; align-items:center; gap:6px; cursor:pointer;
+  }
+  .loop-toggle input{ accent-color: var(--focus); }
+
+  /* ---------- TIMETABLE ---------- */
+  .add-row{ display:flex; gap:8px; margin-bottom: 18px; }
+  .add-row input[type="text"]{
+    flex:1; background: var(--surface); border:1px solid var(--line); border-radius:10px;
+    padding: 10px 12px; color: var(--text); font-family:'Inter'; font-size: 13.5px;
+  }
+  .add-row input[type="time"]{
+    background: var(--surface); border:1px solid var(--line); border-radius:10px;
+    padding: 10px 10px; color: var(--text); font-family:'IBM Plex Mono'; font-size: 13px; width: 108px;
+  }
+  .add-row input:focus{ outline: 1.5px solid var(--focus); }
+  .add-row button{
+    background: var(--focus); color: var(--bg); border:none; border-radius: 10px;
+    width: 42px; font-size: 18px; cursor:pointer; font-weight:600;
+  }
+
+  ul.timetable-list{ list-style:none; display:flex; flex-direction:column; gap:8px; }
+  .slot{
+    display:flex; align-items:center; gap:12px;
+    background: var(--surface); border:1px solid var(--line); border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .slot.done{ opacity: .45; }
+  .slot.done .slot-task{ text-decoration: line-through; }
+  .slot-time{ font-family:'IBM Plex Mono', monospace; font-size: 13px; color: var(--focus); width: 58px; flex-shrink:0; }
+  .slot-task{ flex:1; font-size: 13.5px; }
+  .slot input[type="checkbox"]{ accent-color: var(--break); width:16px; height:16px; }
+  .slot-remove{ background:none; border:none; color: var(--text-muted); cursor:pointer; font-size:16px; }
+  .slot-remove:hover{ color: var(--danger); }
+
+  footer.note{
+    margin-top: 28px; font-size: 11px; color: var(--text-muted); text-align:center; line-height:1.6;
+  }
+</style>
+</head>
+<body>
+
+<div class="app" id="app">
+
+  <div class="brand">
+    <h1>Focus<span class="dot">·</span>Ring</h1>
+    <div class="session-count" id="sessionCount">0 focus sessions today</div>
+  </div>
+
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="timer">Timer</button>
+    <button class="tab-btn" data-tab="music">Music</button>
+    <button class="tab-btn" data-tab="timetable">Timetable</button>
+  </nav>
+
+  <!-- TIMER -->
+  <section id="tab-timer" class="active">
+    <div class="mode-row">
+      <button class="mode-pill current" data-mode="focus" id="pill-focus">Focus</button>
+      <button class="mode-pill" data-mode="short" id="pill-short">Short Break</button>
+      <button class="mode-pill" data-mode="long" id="pill-long">Long Break</button>
+    </div>
+
+    <div class="ring-wrap">
+      <svg class="ring" width="280" height="280">
+        <circle class="bg" cx="140" cy="140" r="126"></circle>
+        <circle class="progress" id="ringProgress" cx="140" cy="140" r="126"></circle>
+      </svg>
+      <div class="ring-center">
+        <div class="ring-time" id="ringTime">25:00</div>
+        <div class="ring-label" id="ringLabel">Focus</div>
+        <div class="now-playing" id="nowPlaying"></div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="btn primary" id="startPauseBtn">Start</button>
+      <button class="btn ghost" id="resetBtn">Reset</button>
+      <button class="btn ghost" id="skipBtn">Skip</button>
+    </div>
+
+    <div class="durations">
+      <div class="dur-field">
+        <label>Focus</label>
+        <input type="number" id="durFocus" min="1" max="90" value="25">
+      </div>
+      <div class="dur-field">
+        <label>Short</label>
+        <input type="number" id="durShort" min="1" max="30" value="5">
+      </div>
+      <div class="dur-field">
+        <label>Long</label>
+        <input type="number" id="durLong" min="1" max="60" value="15">
+      </div>
+    </div>
+  </section>
+
+  <!-- MUSIC -->
+  <section id="tab-music">
+    <h2 class="section-title">Offline Music</h2>
+    <p class="section-sub">Upload local audio files — they play from your device, nothing is sent anywhere.</p>
+
+    <label class="upload-zone" id="uploadZone">
+      <strong>Click or drop audio files here</strong>
+      MP3, WAV, M4A, OGG
+      <input type="file" id="fileInput" accept="audio/*" multiple>
+    </label>
+
+    <div class="player-bar" id="playerBar" style="display:none;">
+      <button id="prevBtn" title="Previous">⏮</button>
+      <button id="playPauseMusicBtn" title="Play/Pause">▶</button>
+      <button id="nextBtn" title="Next">⏭</button>
+      <label class="loop-toggle"><input type="checkbox" id="loopToggle" checked> loop playlist</label>
+    </div>
+
+    <ul class="track-list" id="trackList"></ul>
+    <div class="empty-state" id="musicEmpty">No tracks yet — add some to play during focus sessions.</div>
+  </section>
+
+  <!-- TIMETABLE -->
+  <section id="tab-timetable">
+    <h2 class="section-title">Timetable</h2>
+    <p class="section-sub">Plan today's focus blocks. This list resets when you reload the page.</p>
+
+    <div class="add-row">
+      <input type="time" id="slotTime" value="09:00">
+      <input type="text" id="slotTask" placeholder="What are you working on?">
+      <button id="addSlotBtn">+</button>
+    </div>
+
+    <ul class="timetable-list" id="timetableList"></ul>
+  </section>
+
+  <footer class="note">Timer keeps running while this tab is open. Uploaded tracks and timetable items live only in this browser session.</footer>
+</div>
+
+<!-- MEDITATION OVERLAY (shown automatically on breaks) -->
+<div class="meditate-overlay" id="meditateOverlay">
+  <div class="breath-ring" id="breathRing"></div>
+  <div class="breath-phrase" id="breathPhrase">Breathe in…</div>
+  <div class="breath-sub">A short break. Follow the ring — inhale as it grows, exhale as it settles. No need to do anything else.</div>
+  <button class="btn ghost" id="skipMeditateBtn">Skip meditation</button>
+</div>
+
+<script>
+(function(){
+  // ---------------- STATE ----------------
+  const durationsMin = { focus: 25, short: 5, long: 15 };
+  let mode = 'focus';
+  let secondsLeft = durationsMin.focus * 60;
+  let totalSeconds = durationsMin.focus * 60;
+  let running = false;
+  let timerInterval = null;
+  let focusCount = 0;
+
+  const modeColor = { focus: '#E8A153', short: '#7FA894', long: '#6C9BB0' };
+  const modeLabel = { focus: 'Focus', short: 'Short Break', long: 'Long Break' };
+
+  const RADIUS = 126;
+  const CIRC = 2 * Math.PI * RADIUS;
+
+  // ---------------- ELEMENTS ----------------
+  const app = document.getElementById('app');
+  const ringTime = document.getElementById('ringTime');
+  const ringLabel = document.getElementById('ringLabel');
+  const ringProgress = document.getElementById('ringProgress');
+  const startPauseBtn = document.getElementById('startPauseBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const skipBtn = document.getElementById('skipBtn');
+  const sessionCount = document.getElementById('sessionCount');
+  const nowPlayingEl = document.getElementById('nowPlaying');
+
+  ringProgress.style.strokeDasharray = CIRC;
+  ringProgress.style.strokeDashoffset = 0;
+
+  function setModeColor(){
+    app.style.setProperty('--mode-color', modeColor[mode]);
+  }
+
+  function updatePills(){
+    ['focus','short','long'].forEach(m=>{
+      document.getElementById('pill-'+m).classList.toggle('current', m===mode);
+    });
+  }
+
+  function formatTime(s){
+    const m = Math.floor(s/60).toString().padStart(2,'0');
+    const sec = (s%60).toString().padStart(2,'0');
+    return m+':'+sec;
+  }
+
+  function renderTimer(){
+    ringTime.textContent = formatTime(secondsLeft);
+    ringLabel.textContent = modeLabel[mode];
+    const pct = 1 - (secondsLeft/totalSeconds);
+    ringProgress.style.strokeDashoffset = CIRC * pct;
+    setModeColor();
+    updatePills();
+    startPauseBtn.textContent = running ? 'Pause' : 'Start';
+  }
+
+  function setMode(newMode, {autoStart=false} = {}){
+    mode = newMode;
+    totalSeconds = durationsMin[mode]*60;
+    secondsLeft = totalSeconds;
+    renderTimer();
+    if(mode !== 'focus'){
+      openMeditation();
+    } else {
+      closeMeditation();
+    }
+    if(autoStart) startTimer();
+  }
+
+  function tick(){
+    secondsLeft--;
+    if(secondsLeft < 0){
+      onSessionComplete();
+      return;
+    }
+    renderTimer();
+  }
+
+  function onSessionComplete(){
+    pauseTimer();
+    if(mode === 'focus'){
+      focusCount++;
+      sessionCount.textContent = focusCount + ' focus session' + (focusCount===1?'':'s') + ' today';
+      const nextMode = (focusCount % 4 === 0) ? 'long' : 'short';
+      setMode(nextMode, {autoStart:true});
+    } else {
+      setMode('focus', {autoStart:true});
+    }
+  }
+
+  function startTimer(){
+    if(running) return;
+    running = true;
+    renderTimer();
+    timerInterval = setInterval(tick, 1000);
+    if(mode === 'focus') playMusicIfAny();
+  }
+  function pauseTimer(){
+    running = false;
+    clearInterval(timerInterval);
+    renderTimer();
+    pauseMusic();
+  }
+  function resetTimer(){
+    pauseTimer();
+    secondsLeft = totalSeconds;
+    renderTimer();
+  }
+
+  startPauseBtn.addEventListener('click', ()=> running ? pauseTimer() : startTimer());
+  resetBtn.addEventListener('click', resetTimer);
+  skipBtn.addEventListener('click', onSessionComplete);
+
+  ['focus','short','long'].forEach(m=>{
+    document.getElementById('pill-'+m).addEventListener('click', ()=>{
+      pauseTimer();
+      setMode(m);
+    });
+  });
+
+  // duration inputs
+  function bindDuration(id, key){
+    const el = document.getElementById(id);
+    el.addEventListener('change', ()=>{
+      let v = parseInt(el.value,10);
+      if(isNaN(v) || v<1) v = 1;
+      durationsMin[key] = v;
+      if(mode === key && !running){
+        totalSeconds = v*60;
+        secondsLeft = totalSeconds;
+        renderTimer();
+      }
+    });
+  }
+  bindDuration('durFocus','focus');
+  bindDuration('durShort','short');
+  bindDuration('durLong','long');
+
+  renderTimer();
+  setModeColor();
+
+  // ---------------- TABS ----------------
+  document.querySelectorAll('.tab-btn').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+      document.querySelectorAll('section').forEach(s=>s.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tab-'+btn.dataset.tab).classList.add('active');
+    });
+  });
+
+  // ---------------- MEDITATION OVERLAY ----------------
+  const meditateOverlay = document.getElementById('meditateOverlay');
+  const breathPhrase = document.getElementById('breathPhrase');
+  const skipMeditateBtn = document.getElementById('skipMeditateBtn');
+  let breathPhraseInterval = null;
+
+  function openMeditation(){
+    meditateOverlay.classList.add('show');
+    const phrases = ['Breathe in…','Hold…','Breathe out…','Hold…'];
+    let i = 0;
+    breathPhrase.textContent = phrases[0];
+    clearInterval(breathPhraseInterval);
+    breathPhraseInterval = setInterval(()=>{
+      i = (i+1) % phrases.length;
+      breathPhrase.textContent = phrases[i];
+    }, 2000);
+  }
+  function closeMeditation(){
+    meditateOverlay.classList.remove('show');
+    clearInterval(breathPhraseInterval);
+  }
+  skipMeditateBtn.addEventListener('click', closeMeditation);
+
+  // ---------------- MUSIC ----------------
+  const fileInput = document.getElementById('fileInput');
+  const uploadZone = document.getElementById('uploadZone');
+  const trackList = document.getElementById('trackList');
+  const musicEmpty = document.getElementById('musicEmpty');
+  const playerBar = document.getElementById('playerBar');
+  const playPauseMusicBtn = document.getElementById('playPauseMusicBtn');
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  const loopToggle = document.getElementById('loopToggle');
+
+  let tracks = []; // {id, name, url}
+  let currentTrackIndex = -1;
+  const audio = new Audio();
+  let trackIdSeq = 1;
+
+  function refreshMusicUI(){
+    musicEmpty.style.display = tracks.length ? 'none' : 'block';
+    playerBar.style.display = tracks.length ? 'flex' : 'none';
+    trackList.innerHTML = '';
+    tracks.forEach((t, idx)=>{
+      const li = document.createElement('li');
+      li.className = 'track' + (idx===currentTrackIndex ? ' active' : '');
+      li.innerHTML = `
+        <button class="track-play" data-idx="${idx}">${idx===currentTrackIndex && !audio.paused ? '⏸' : '▶'}</button>
+        <span class="track-name">${t.name}</span>
+        <button class="track-remove" data-idx="${idx}">✕</button>
+      `;
+      trackList.appendChild(li);
+    });
+    playPauseMusicBtn.textContent = (currentTrackIndex>=0 && !audio.paused) ? '⏸' : '▶';
+    updateNowPlaying();
+  }
+
+  function updateNowPlaying(){
+    if(currentTrackIndex>=0 && !audio.paused){
+      nowPlayingEl.textContent = '♪ ' + tracks[currentTrackIndex].name;
+    } else {
+      nowPlayingEl.textContent = '';
+    }
+  }
+
+  function addFiles(fileList){
+    Array.from(fileList).forEach(file=>{
+      if(!file.type.startsWith('audio')) return;
+      const url = URL.createObjectURL(file);
+      tracks.push({ id: trackIdSeq++, name: file.name.replace(/\.[^/.]+$/,''), url });
+    });
+    refreshMusicUI();
+  }
+
+  fileInput.addEventListener('change', e=> addFiles(e.target.files));
+  uploadZone.addEventListener('dragover', e=>{ e.preventDefault(); uploadZone.classList.add('drag'); });
+  uploadZone.addEventListener('dragleave', ()=> uploadZone.classList.remove('drag'));
+  uploadZone.addEventListener('drop', e=>{
+    e.preventDefault();
+    uploadZone.classList.remove('drag');
+    addFiles(e.dataTransfer.files);
+  });
+
+  function playTrack(idx){
+    if(idx<0 || idx>=tracks.length) return;
+    currentTrackIndex = idx;
+    audio.src = tracks[idx].url;
+    audio.play();
+    refreshMusicUI();
+  }
+  function playMusicIfAny(){
+    if(tracks.length===0) return;
+    if(currentTrackIndex === -1) playTrack(0);
+    else audio.play();
+    refreshMusicUI();
+  }
+  function pauseMusic(){
+    audio.pause();
+    refreshMusicUI();
+  }
+
+  playPauseMusicBtn.addEventListener('click', ()=>{
+    if(tracks.length===0) return;
+    if(currentTrackIndex===-1){ playTrack(0); return; }
+    if(audio.paused) audio.play(); else audio.pause();
+    refreshMusicUI();
+  });
+  nextBtn.addEventListener('click', ()=>{
+    if(tracks.length===0) return;
+    let next = currentTrackIndex+1;
+    if(next>=tracks.length) next = loopToggle.checked ? 0 : tracks.length-1;
+    playTrack(next);
+  });
+  prevBtn.addEventListener('click', ()=>{
+    if(tracks.length===0) return;
+    let prev = currentTrackIndex-1;
+    if(prev<0) prev = loopToggle.checked ? tracks.length-1 : 0;
+    playTrack(prev);
+  });
+  audio.addEventListener('ended', ()=>{
+    if(tracks.length===0) return;
+    let next = currentTrackIndex+1;
+    if(next>=tracks.length){
+      if(loopToggle.checked) next = 0; else { refreshMusicUI(); return; }
+    }
+    playTrack(next);
+  });
+  audio.addEventListener('play', refreshMusicUI);
+  audio.addEventListener('pause', refreshMusicUI);
+
+  trackList.addEventListener('click', e=>{
+    const playBtn = e.target.closest('.track-play');
+    const removeBtn = e.target.closest('.track-remove');
+    if(playBtn){
+      const idx = parseInt(playBtn.dataset.idx,10);
+      if(idx===currentTrackIndex){
+        audio.paused ? audio.play() : audio.pause();
+      } else {
+        playTrack(idx);
+      }
+      refreshMusicUI();
+    } else if(removeBtn){
+      const idx = parseInt(removeBtn.dataset.idx,10);
+      if(idx===currentTrackIndex){
+        audio.pause(); audio.src=''; currentTrackIndex=-1;
+      } else if(idx < currentTrackIndex){
+        currentTrackIndex--;
+      }
+      URL.revokeObjectURL(tracks[idx].url);
+      tracks.splice(idx,1);
+      refreshMusicUI();
+    }
+  });
+
+  refreshMusicUI();
+
+  // ---------------- TIMETABLE ----------------
+  const slotTime = document.getElementById('slotTime');
+  const slotTask = document.getElementById('slotTask');
+  const addSlotBtn = document.getElementById('addSlotBtn');
+  const timetableList = document.getElementById('timetableList');
+
+  let slots = []; // {id, time, task, done}
+  let slotIdSeq = 1;
+
+  function renderTimetable(){
+    slots.sort((a,b)=> a.time.localeCompare(b.time));
+    timetableList.innerHTML = '';
+    slots.forEach(s=>{
+      const li = document.createElement('li');
+      li.className = 'slot' + (s.done ? ' done' : '');
+      li.innerHTML = `
+        <input type="checkbox" data-id="${s.id}" ${s.done?'checked':''}>
+        <span class="slot-time">${s.time}</span>
+        <span class="slot-task">${s.task}</span>
+        <button class="slot-remove" data-id="${s.id}">✕</button>
+      `;
+      timetableList.appendChild(li);
+    });
+  }
+
+  addSlotBtn.addEventListener('click', ()=>{
+    const task = slotTask.value.trim();
+    if(!task) return;
+    slots.push({ id: slotIdSeq++, time: slotTime.value || '00:00', task, done:false });
+    slotTask.value = '';
+    renderTimetable();
+  });
+  slotTask.addEventListener('keydown', e=>{ if(e.key==='Enter') addSlotBtn.click(); });
+
+  timetableList.addEventListener('click', e=>{
+    const cb = e.target.closest('input[type="checkbox"]');
+    const rm = e.target.closest('.slot-remove');
+    if(cb){
+      const id = parseInt(cb.dataset.id,10);
+      const s = slots.find(x=>x.id===id);
+      if(s) s.done = cb.checked;
+      renderTimetable();
+    } else if(rm){
+      const id = parseInt(rm.dataset.id,10);
+      slots = slots.filter(x=>x.id!==id);
+      renderTimetable();
+    }
+  });
+
+  renderTimetable();
+
+})();
+</script>
+</body>
+</html>
